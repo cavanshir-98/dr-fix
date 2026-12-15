@@ -7,7 +7,10 @@ import tech.masterfix.dto.BookingResponse;
 import tech.masterfix.model.Booking;
 import tech.masterfix.model.BookingStatus;
 import tech.masterfix.model.Customer;
+import tech.masterfix.model.JobEvent;
+import tech.masterfix.model.JobEventType;
 import tech.masterfix.repository.BookingRepository;
+import tech.masterfix.repository.JobEventRepository;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -22,11 +25,14 @@ public class BookingService {
 
     private final BookingRepository bookingRepository;
     private final BookingNotificationService bookingNotificationService;
+    private final JobEventRepository jobEventRepository;
 
     public BookingService(BookingRepository bookingRepository,
-                          BookingNotificationService bookingNotificationService) {
+                          BookingNotificationService bookingNotificationService,
+                          JobEventRepository jobEventRepository) {
         this.bookingRepository = bookingRepository;
         this.bookingNotificationService = bookingNotificationService;
+        this.jobEventRepository = jobEventRepository;
     }
 
     @Transactional
@@ -56,8 +62,13 @@ public class BookingService {
         booking.setPreferredTime(request.getPreferredTime());
         booking.setStatus(BookingStatus.CONFIRMED);
         booking.setCustomer(customer);
+        ChannelAttribution.Channel channel = ChannelAttribution.classify(request.getAttribution());
+        booking.setSource(channel.source());
+        booking.setSourceDetail(channel.detail());
 
         Booking saved = bookingRepository.save(booking);
+        jobEventRepository.save(new JobEvent(saved, null, JobEventType.CREATED,
+                saved.getApplianceType() + " · " + saved.getZipCode(), "customer"));
         BookingResponse response = toResponse(saved);
         bookingNotificationService.notifyOwner(response);
         return response;
@@ -146,7 +157,7 @@ public class BookingService {
         return slots;
     }
 
-    private BookingResponse toResponse(Booking booking) {
+    BookingResponse toResponse(Booking booking) {
         BookingResponse response = new BookingResponse();
         response.setId(booking.getId());
         response.setFullName(booking.getFullName());

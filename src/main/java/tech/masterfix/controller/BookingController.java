@@ -52,7 +52,8 @@ public class BookingController {
                 "configured", emailNotificationService.isEmailConfigured(),
                 "provider", emailNotificationService.getConfiguredProvider(),
                 "recipient", emailNotificationService.getNotificationRecipient(),
-                "smsConfigured", smsNotificationService.isConfigured()
+                "ownerSmsConfigured", smsNotificationService.isOwnerSmsConfigured(),
+                "ownerSmsTo", smsNotificationService.getOwnerPhoneMasked()
         ));
     }
 

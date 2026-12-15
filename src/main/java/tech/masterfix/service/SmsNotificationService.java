@@ -1,5 +1,6 @@
 package tech.masterfix.service;
 
+import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -10,55 +11,68 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 import tech.masterfix.dto.BookingResponse;
 
-import java.time.format.DateTimeFormatter;
-
 @Service
 public class SmsNotificationService {
 
     private static final Logger log = LoggerFactory.getLogger(SmsNotificationService.class);
-    private static final DateTimeFormatter SMS_DATE_FMT = DateTimeFormatter.ofPattern("MMM d, yyyy");
-    private static final DateTimeFormatter SMS_TIME_FMT = DateTimeFormatter.ofPattern("h:mm a");
 
     private final RestClient restClient;
     private final String accountSid;
     private final String authToken;
     private final String fromNumber;
-    private final String publicUrl;
+    private final String ownerPhone;
 
     public SmsNotificationService(
             @Value("${twilio.account.sid:}") String accountSid,
             @Value("${twilio.auth.token:}") String authToken,
             @Value("${twilio.from.number:}") String fromNumber,
-            @Value("${app.public.url:https://dr-fix.onrender.com}") String publicUrl) {
+            @Value("${booking.notification.sms.to:}") String ownerPhone) {
         this.restClient = RestClient.create();
         this.accountSid = accountSid == null ? "" : accountSid.trim();
         this.authToken = authToken == null ? "" : authToken.trim();
         this.fromNumber = fromNumber == null ? "" : fromNumber.trim();
-        this.publicUrl = publicUrl == null || publicUrl.isBlank()
-                ? "https://dr-fix.onrender.com"
-                : publicUrl.trim().replaceAll("/$", "");
+        this.ownerPhone = ownerPhone == null ? "" : ownerPhone.trim();
+    }
+
+    @PostConstruct
+    void logConfiguration() {
+        if (isOwnerSmsConfigured()) {
+            log.info("Booking SMS: Twilio -> owner {}", maskPhone(toE164(ownerPhone)));
+        } else if (isConfigured()) {
+            log.warn("Twilio credentials set but BOOKING_NOTIFICATION_SMS_TO is empty — owner SMS disabled");
+        }
     }
 
     public boolean isConfigured() {
         return !accountSid.isBlank() && !authToken.isBlank() && !fromNumber.isBlank();
     }
 
-    public boolean notifyCustomer(BookingResponse booking) {
-        if (!isConfigured()) {
+    public boolean isOwnerSmsConfigured() {
+        return isConfigured() && toE164(ownerPhone) != null;
+    }
+
+    public String getOwnerPhoneMasked() {
+        String e164 = toE164(ownerPhone);
+        return e164 == null ? "" : maskPhone(e164);
+    }
+
+    /** Sends new-booking alert to the technician / business phone (not the customer). */
+    public boolean notifyOwner(BookingResponse booking) {
+        if (!isOwnerSmsConfigured()) {
             return false;
         }
 
-        String to = toE164(booking.getPhone());
-        if (to == null) {
-            log.warn("Skipping SMS for {} — invalid phone number", booking.getConfirmationCode());
-            return false;
-        }
+        String to = toE164(ownerPhone);
+        String body = BookingMessageFormatter.format(booking);
+        return sendSms(to, body, "owner alert for " + booking.getConfirmationCode());
+    }
 
+    private boolean sendSms(String to, String body, String logContext) {
         try {
             MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
             form.add("To", to);
             form.add("From", fromNumber);
-            form.add("Body", buildCustomerMessage(booking));
+            form.add("Body", body);
 
             restClient.post()
                     .uri("https://api.twilio.com/2010-04-01/Accounts/" + accountSid + "/Messages.json")
@@ -68,29 +82,12 @@ public class SmsNotificationService {
                     .retrieve()
                     .toBodilessEntity();
 
-            log.info("SMS confirmation sent to {} for booking {}", maskPhone(to), booking.getConfirmationCode());
+            log.info("SMS sent to {} ({})", maskPhone(to), logContext);
             return true;
         } catch (Exception e) {
-            log.warn("Failed to send SMS for {}: {}", booking.getConfirmationCode(), e.getMessage());
+            log.warn("Failed to send SMS ({}): {}", logContext, e.getMessage());
             return false;
         }
-    }
-
-    private String buildCustomerMessage(BookingResponse booking) {
-        String date = booking.getPreferredDate() != null
-                ? booking.getPreferredDate().format(SMS_DATE_FMT)
-                : "TBD";
-        String time = booking.getPreferredTime() != null
-                ? booking.getPreferredTime().format(SMS_TIME_FMT)
-                : "TBD";
-
-        return String.format(
-                "DrFix: Booking confirmed! Code: %s. %s at %s. Track your booking: %s/track-booking.html",
-                booking.getConfirmationCode(),
-                date,
-                time,
-                publicUrl
-        );
     }
 
     static String toE164(String phone) {

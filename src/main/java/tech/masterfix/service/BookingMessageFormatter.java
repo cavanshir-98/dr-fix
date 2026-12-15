@@ -15,7 +15,7 @@ final class BookingMessageFormatter {
         String address = formatAddress(booking);
 
         return String.format(
-                "New booking!%n%n" +
+                "DrFix — new booking!%n%n" +
                 "Code: %s%n" +
                 "Name: %s%n" +
                 "Phone: %s%n" +

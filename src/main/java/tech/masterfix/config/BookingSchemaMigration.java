@@ -37,6 +37,13 @@ public class BookingSchemaMigration {
         for (String column : GUEST_OPTIONAL_COLUMNS) {
             relaxNotNull("bookings", column);
         }
+        // Hibernate 6 creates a CHECK constraint listing enum values when the table is first created.
+        // New statuses (ASSIGNED, IN_PROGRESS) would be rejected by the old constraint, so drop it.
+        try {
+            jdbcTemplate.execute("ALTER TABLE bookings DROP CONSTRAINT IF EXISTS bookings_status_check");
+        } catch (Exception e) {
+            log.debug("bookings_status_check not dropped: {}", e.getMessage());
+        }
     }
 
     private void relaxNotNull(String table, String column) {

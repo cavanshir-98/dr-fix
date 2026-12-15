@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>DrFix — Technician Login</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/favicon.svg">
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="login-page">
+    <div class="login-card">
+        <h1>Technician Login</h1>
+        <p class="sub">See jobs near you, take them and track your earnings</p>
+
+        <div id="errorBox" class="alert alert-error" hidden>Invalid email or password.</div>
+        <div id="disabledBox" class="alert alert-error" hidden>Your account is not active. Contact the office.</div>
+        <div id="pendingBox" class="alert alert-ok" hidden>Your application is still under review. We will contact you once it is approved.</div>
+
+        <form method="post" action="/login/technician">
+            <label for="username">Email</label>
+            <input id="username" name="username" type="email" autocomplete="username" required autofocus>
+
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" required>
+
+            <button class="btn btn-primary" type="submit">Sign In</button>
+        </form>
+
+        <a class="back-home" href="/technician/apply.html">New technician? <strong>Apply to join →</strong></a><br>
+        <a class="back-home" href="/">← Back to home</a>
+    </div>
+</div>
+<script>
+    const err = new URLSearchParams(location.search).get('error');
+    if (err === 'disabled') document.getElementById('disabledBox').hidden = false;
+    else if (err === 'pending') document.getElementById('pendingBox').hidden = false;
+    else if (err) document.getElementById('errorBox').hidden = false;
+</script>
+</body>
+</html>

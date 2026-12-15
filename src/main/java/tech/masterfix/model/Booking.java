@@ -1,6 +1,7 @@
 package tech.masterfix.model;
 
 import jakarta.persistence.*;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -49,6 +50,48 @@ public class Booking {
     @JoinColumn(name = "customer_id")
     private Customer customer;
 
+    // --- Technician / CRM fields ---
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "technician_id")
+    private Technician technician;
+
+    private LocalDateTime assignedAt;
+
+    /** Null while an admin-assigned job is still waiting for the technician to accept. */
+    private LocalDateTime acceptedAt;
+
+    private LocalDateTime startedAt;
+
+    private LocalDateTime completedAt;
+
+    /** Total amount charged to the customer. */
+    @Column(precision = 10, scale = 2)
+    private BigDecimal jobAmount;
+
+    /** Parts / material cost (deducted before the commission split). */
+    @Column(precision = 10, scale = 2)
+    private BigDecimal partsCost;
+
+    /** Technician payout for this job. */
+    @Column(precision = 10, scale = 2)
+    private BigDecimal technicianEarning;
+
+    @Column(length = 1000)
+    private String technicianNote;
+
+    /** Where the job came from: website, phone, thumbtack, angi, google, yelp, ... */
+    @Column(length = 40)
+    private String source;
+
+    /** Lead id in the external platform (used to ignore duplicate deliveries). */
+    @Column(length = 120)
+    private String externalId;
+
+    /** Human readable channel details: utm campaign, referring site, ad form ... */
+    @Column(length = 255)
+    private String sourceDetail;
+
     public Booking() {}
 
     public Long getId() { return id; }
@@ -95,4 +138,40 @@ public class Booking {
 
     public Customer getCustomer() { return customer; }
     public void setCustomer(Customer customer) { this.customer = customer; }
+
+    public Technician getTechnician() { return technician; }
+    public void setTechnician(Technician technician) { this.technician = technician; }
+
+    public LocalDateTime getAssignedAt() { return assignedAt; }
+    public void setAssignedAt(LocalDateTime assignedAt) { this.assignedAt = assignedAt; }
+
+    public LocalDateTime getAcceptedAt() { return acceptedAt; }
+    public void setAcceptedAt(LocalDateTime acceptedAt) { this.acceptedAt = acceptedAt; }
+
+    public LocalDateTime getStartedAt() { return startedAt; }
+    public void setStartedAt(LocalDateTime startedAt) { this.startedAt = startedAt; }
+
+    public LocalDateTime getCompletedAt() { return completedAt; }
+    public void setCompletedAt(LocalDateTime completedAt) { this.completedAt = completedAt; }
+
+    public BigDecimal getJobAmount() { return jobAmount; }
+    public void setJobAmount(BigDecimal jobAmount) { this.jobAmount = jobAmount; }
+
+    public BigDecimal getPartsCost() { return partsCost; }
+    public void setPartsCost(BigDecimal partsCost) { this.partsCost = partsCost; }
+
+    public BigDecimal getTechnicianEarning() { return technicianEarning; }
+    public void setTechnicianEarning(BigDecimal technicianEarning) { this.technicianEarning = technicianEarning; }
+
+    public String getTechnicianNote() { return technicianNote; }
+    public void setTechnicianNote(String technicianNote) { this.technicianNote = technicianNote; }
+
+    public String getSource() { return source; }
+    public void setSource(String source) { this.source = source; }
+
+    public String getExternalId() { return externalId; }
+    public void setExternalId(String externalId) { this.externalId = externalId; }
+
+    public String getSourceDetail() { return sourceDetail; }
+    public void setSourceDetail(String sourceDetail) { this.sourceDetail = sourceDetail; }
 }

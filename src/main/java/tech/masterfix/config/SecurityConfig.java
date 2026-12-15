@@ -8,9 +8,12 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.util.matcher.AnyRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
 
 @Configuration
@@ -33,6 +36,7 @@ public class SecurityConfig {
                         new AntPathRequestMatcher("/login/admin"),
                         new AntPathRequestMatcher("/admin.html"),
                         new AntPathRequestMatcher("/admin/**"),
+                        new AntPathRequestMatcher("/api/admin/**"),
                         new AntPathRequestMatcher("/api/bookings", "GET")
                 ))
                 .csrf(AbstractHttpConfigurer::disable)
@@ -42,7 +46,12 @@ public class SecurityConfig {
                 )
                 .userDetailsService(adminUserDetailsService)
                 .exceptionHandling(ex -> ex
-                        .authenticationEntryPoint(new LoginUrlAuthenticationEntryPoint("/login.html"))
+                        .defaultAuthenticationEntryPointFor(
+                                new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
+                                new AntPathRequestMatcher("/api/**"))
+                        .defaultAuthenticationEntryPointFor(
+                                new LoginUrlAuthenticationEntryPoint("/login.html"),
+                                AnyRequestMatcher.INSTANCE)
                 )
                 .formLogin(form -> form
                         .loginPage("/login.html")
@@ -60,8 +69,47 @@ public class SecurityConfig {
         return http.build();
     }
 
+    /** Technician (usta) app: /technician.html + /api/tech/** with its own login. */
     @Bean
     @Order(2)
+    SecurityFilterChain technicianSecurityFilterChain(HttpSecurity http,
+                                                      AuthHandlers authHandlers,
+                                                      TechnicianUserDetailsService technicianUserDetailsService) throws Exception {
+        http
+                .securityMatcher(new OrRequestMatcher(
+                        new AntPathRequestMatcher("/technician.html"),
+                        new AntPathRequestMatcher("/technician/**"),
+                        new AntPathRequestMatcher("/login/technician"),
+                        new AntPathRequestMatcher("/api/tech/**")
+                ))
+                .csrf(AbstractHttpConfigurer::disable)
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/technician/login.html", "/login/technician",
+                                "/technician/apply.html", "/api/tech/apply").permitAll()
+                        .anyRequest().hasRole("TECHNICIAN")
+                )
+                .userDetailsService(technicianUserDetailsService)
+                .exceptionHandling(ex -> ex
+                        .defaultAuthenticationEntryPointFor(
+                                new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
+                                new AntPathRequestMatcher("/api/**"))
+                        .defaultAuthenticationEntryPointFor(
+                                new LoginUrlAuthenticationEntryPoint("/technician/login.html"),
+                                AnyRequestMatcher.INSTANCE)
+                )
+                .formLogin(form -> form
+                        .loginPage("/technician/login.html")
+                        .loginProcessingUrl("/login/technician")
+                        .successHandler(authHandlers)
+                        .failureHandler(authHandlers)
+                        .permitAll()
+                );
+
+        return http.build();
+    }
+
+    @Bean
+    @Order(3)
     SecurityFilterChain appSecurityFilterChain(HttpSecurity http,
                                                AuthHandlers authHandlers,
                                                CustomerUserDetailsService customerUserDetailsService) throws Exception {
@@ -85,6 +133,7 @@ public class SecurityConfig {
                                 "/api/bookings",
                                 "/api/bookings/lookup",
                                 "/track-booking.html",
+                                "/technician/login.html",
                                 "/api/health/email"
                         ).permitAll()
                         .requestMatchers("/account.html", "/api/account/**").hasAnyRole("CUSTOMER", "ADMIN")

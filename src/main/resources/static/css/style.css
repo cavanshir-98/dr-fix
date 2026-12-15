@@ -406,6 +406,12 @@ img { max-width: 100%; display: block; }
 
 .auth-card-actions { display: grid; gap: .75rem; margin-top: 1rem; }
 
+.staff-login { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid #eaecf0; }
+.staff-login > span { display: block; font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; color: #667085; margin-bottom: .5rem; }
+.staff-login-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.auth-card .staff-login-buttons .btn { width: 100%; color: #344054; border-color: #d0d5dd; }
+.auth-card .staff-login-buttons .btn:hover { color: #175cd3; border-color: #175cd3; }
+
 .login-page {
     min-height: 100vh;
     min-height: 100dvh;
@@ -1107,7 +1113,7 @@ img { max-width: 100%; display: block; }
 
 .footer-grid {
     display: grid;
-    grid-template-columns: 2fr 1fr 1fr 1fr;
+    grid-template-columns: 2fr 1fr 1fr 1fr 1fr;
     gap: 40px;
     margin-bottom: 48px;
 }

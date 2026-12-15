@@ -103,23 +103,29 @@ public class EmailNotificationService {
 
         String subject = "New booking — " + booking.getConfirmationCode();
         String body = BookingMessageFormatter.format(booking);
+        return sendToOwner(subject, body, booking.getConfirmationCode());
+    }
 
-        if (resendConfigured && sendViaResend(subject, body, booking.getConfirmationCode())) {
+    /** Sends a plain-text email to the owner using the first provider that works. */
+    public boolean sendToOwner(String subject, String body, String reference) {
+        if (recipient.isBlank()) {
+            log.warn("Owner email recipient is not configured");
+            return false;
+        }
+        if (resendConfigured && sendViaResend(subject, body, reference)) {
             return true;
         }
-        if (smtpConfigured && sendViaSmtp(subject, body, booking.getConfirmationCode())) {
+        if (smtpConfigured && sendViaSmtp(subject, body, reference)) {
             return true;
         }
-        if (brevoConfigured && sendViaBrevo(subject, body, booking.getConfirmationCode())) {
+        if (brevoConfigured && sendViaBrevo(subject, body, reference)) {
             return true;
         }
 
         if (resendConfigured || smtpConfigured || brevoConfigured) {
-            log.error("Booking email NOT sent for {} — all configured providers failed (check logs above)",
-                    booking.getConfirmationCode());
+            log.error("Email NOT sent for {} — all configured providers failed (check logs above)", reference);
         } else {
-            log.error("Booking email NOT sent for {} — set RESEND_API_KEY in .env.local or Render Environment",
-                    booking.getConfirmationCode());
+            log.error("Email NOT sent for {} — set RESEND_API_KEY in .env.local or Render Environment", reference);
         }
         return false;
     }

@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>DrFix — Join as a Technician</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/favicon.svg">
+    <link rel="stylesheet" href="/css/style.css">
+    <style>
+        .apply-card { width: min(100%, 560px); }
+        .apply-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .75rem; }
+        .apply-card textarea {
+            width: 100%; margin-bottom: 1rem; padding: .75rem .9rem; border: 1px solid #d0d5dd;
+            border-radius: 10px; font: inherit; font-size: 16px; min-height: 90px; resize: vertical;
+        }
+        .skills-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .35rem .75rem; margin-bottom: 1rem; }
+        .skills-grid label { display: flex; align-items: center; gap: .45rem; margin: 0; font-size: .88rem; color: #344054; cursor: pointer; }
+        .login-card .skills-grid input { width: auto; margin: 0; }
+        .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+        .field-hint { font-size: .78rem; color: #667085; margin: -.65rem 0 1rem; }
+        .apply-done { text-align: center; }
+        .apply-done .big { font-size: 2.5rem; margin-bottom: .5rem; }
+        .apply-done p { color: #475467; margin-bottom: 1rem; }
+        @media (max-width: 520px) { .apply-row { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+<div class="login-page">
+    <div class="login-card apply-card">
+        <div id="formView">
+            <h1>Join DrFix as a Technician</h1>
+            <p class="sub">Get appliance repair jobs near you. Apply below — the office reviews every application and activates your account.</p>
+
+            <div id="errorBox" class="alert alert-error" hidden></div>
+
+            <form id="applyForm" novalidate>
+                <label for="fullName">Full name</label>
+                <input id="fullName" name="fullName" required autocomplete="name">
+
+                <div class="apply-row">
+                    <div>
+                        <label for="phone">Phone</label>
+                        <input id="phone" name="phone" type="tel" required autocomplete="tel" placeholder="+1 555 123 4567">
+                    </div>
+                    <div>
+                        <label for="email">Email (your login)</label>
+                        <input id="email" name="email" type="email" required autocomplete="email">
+                    </div>
+                </div>
+
+                <label for="password">Create a password</label>
+                <input id="password" name="password" type="password" minlength="6" required autocomplete="new-password">
+                <p class="field-hint">At least 6 characters. You will use it after approval.</p>
+
+                <div class="apply-row">
+                    <div>
+                        <label for="baseZipCode">Your ZIP code</label>
+                        <input id="baseZipCode" name="baseZipCode" required inputmode="numeric" maxlength="10" placeholder="10001">
+                    </div>
+                    <div>
+                        <label for="serviceRadiusMiles">How far will you travel? (miles)</label>
+                        <input id="serviceRadiusMiles" name="serviceRadiusMiles" type="number" min="1" max="200" value="25">
+                    </div>
+                </div>
+
+                <label for="experienceYears">Years of experience</label>
+                <input id="experienceYears" name="experienceYears" type="number" min="0" max="60" placeholder="5">
+
+                <label>What do you repair? <span style="color:#667085">(leave empty = everything)</span></label>
+                <div class="skills-grid" id="skillsGrid"></div>
+
+                <label for="note">About you (optional)</label>
+                <textarea id="note" name="note" maxlength="1000" placeholder="Certifications, tools, availability, own vehicle…"></textarea>
+
+                <div class="hp" aria-hidden="true">
+                    <label for="website">Website</label>
+                    <input id="website" name="website" tabindex="-1" autocomplete="off">
+                </div>
+
+                <button class="btn btn-primary" type="submit" id="submitBtn">Send application</button>
+            </form>
+
+            <a class="back-home" href="/technician/login.html">Already approved? Sign in →</a><br>
+            <a class="back-home" href="/">← Back to home</a>
+        </div>
+
+        <div id="doneView" class="apply-done" hidden>
+            <div class="big">✅</div>
+            <h1>Application sent!</h1>
+            <p>Thank you. The office will review your application and call you.
+               Once approved, sign in with the email and password you just created.</p>
+            <a class="btn btn-primary" href="/technician/login.html">Go to technician login</a>
+            <a class="back-home" href="/">← Back to home</a>
+        </div>
+    </div>
+</div>
+
+<script>
+const FALLBACK_SKILLS = ['Refrigerator', 'Washer', 'Dryer', 'Dishwasher', 'Oven', 'Range', 'Microwave',
+    'Freezer', 'Ice Machine', 'Cooktop', 'Vent Hood', 'Garbage Disposal'];
+
+async function loadSkills() {
+    let names = FALLBACK_SKILLS;
+    try {
+        const res = await fetch('/api/services');
+        const json = await res.json();
+        if (json.success && json.data?.length) names = [...new Set(json.data.map(s => s.name))];
+    } catch (e) { /* use fallback */ }
+    document.getElementById('skillsGrid').innerHTML = names.map(n =>
+        `<label><input type="checkbox" name="skill" value="${n.replace(/"/g, '&quot;')}"> ${n.replace(/</g, '&lt;')}</label>`
+    ).join('');
+}
+
+document.getElementById('applyForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const errorBox = document.getElementById('errorBox');
+    const btn = document.getElementById('submitBtn');
+    errorBox.hidden = true;
+
+    if (!f.reportValidity()) return;
+
+    const body = {
+        fullName: f.fullName.value.trim(),
+        phone: f.phone.value.trim(),
+        email: f.email.value.trim(),
+        password: f.password.value,
+        baseZipCode: f.baseZipCode.value.trim(),
+        serviceRadiusMiles: Number(f.serviceRadiusMiles.value) || 25,
+        experienceYears: f.experienceYears.value === '' ? null : Number(f.experienceYears.value),
+        skills: [...f.querySelectorAll('input[name=skill]:checked')].map(c => c.value).join(', '),
+        note: f.note.value.trim(),
+        website: f.website.value
+    };
+
+    btn.disabled = true;
+    btn.textContent = 'Sending…';
+    try {
+        const res = await fetch('/api/tech/apply', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.success) {
+            const msgs = json.errors ? Object.values(json.errors).flat() : [];
+            throw new Error(msgs.join(' · ') || json.message || 'Could not send the application');
+        }
+        document.getElementById('formView').hidden = true;
+        document.getElementById('doneView').hidden = false;
+        window.scrollTo(0, 0);
+    } catch (err) {
+        errorBox.textContent = err.message;
+        errorBox.hidden = false;
+        window.scrollTo(0, 0);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Send application';
+    }
+});
+
+loadSkills();
+</script>
+</body>
+</html>

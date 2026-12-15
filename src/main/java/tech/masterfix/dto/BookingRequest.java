@@ -3,6 +3,7 @@ package tech.masterfix.dto;
 import jakarta.validation.constraints.*;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.Map;
 
 public class BookingRequest {
 
@@ -30,6 +31,12 @@ public class BookingRequest {
     private LocalDate preferredDate;
 
     private LocalTime preferredTime;
+
+    /** Marketing attribution captured by the browser (utm_*, gclid, fbclid, referrer, landing). */
+    private Map<String, String> attribution;
+
+    public Map<String, String> getAttribution() { return attribution; }
+    public void setAttribution(Map<String, String> attribution) { this.attribution = attribution; }
 
     public String getFullName() { return fullName; }
     public void setFullName(String fullName) { this.fullName = fullName; }

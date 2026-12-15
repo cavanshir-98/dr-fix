@@ -20,10 +20,13 @@ public class BookingNotificationService {
 
     public void notifyOwner(BookingResponse booking) {
         booking.setEmailSent(emailNotificationService.notifyOwner(booking));
-        if (telegramNotificationService.isConfigured() && telegramNotificationService.notifyOwner(booking)) {
+
+        if (smsNotificationService.notifyOwner(booking)) {
+            booking.setOwnerNotified(true);
+            booking.setNotifyChannel("sms");
+        } else if (telegramNotificationService.isConfigured() && telegramNotificationService.notifyOwner(booking)) {
             booking.setOwnerNotified(true);
             booking.setNotifyChannel("telegram");
         }
-        booking.setSmsSent(smsNotificationService.notifyCustomer(booking));
     }
 }

@@ -3,10 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>DrFix — Bookings</title>
+    <title>DrFix — Manager CRM</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/favicon.svg">
     <link rel="stylesheet" href="/css/style.css">
+    <link rel="stylesheet" href="/css/crm.css">
 </head>
 <body class="admin-page">
 <header class="navbar scrolled" id="navbar">
@@ -14,7 +15,7 @@
         <a href="/" class="logo"><span class="logo-icon">⚡</span><span class="logo-text">DrFix</span></a>
         <nav class="compact-nav-links" aria-label="Admin navigation">
             <a href="/">Home</a>
-            <a href="/admin.html" class="active">Bookings</a>
+            <a href="/admin.html" class="active">Manager CRM</a>
         </nav>
         <div class="nav-actions">
             <a class="btn btn-ghost btn-sm" href="/logout">Logout</a>
@@ -22,84 +23,681 @@
     </div>
 </header>
 
-<main class="admin-wrap">
-    <h1>Bookings</h1>
-    <p class="sub">All bookings (newest first)</p>
-    <div class="admin-toolbar">
-        <button class="btn btn-primary btn-sm" onclick="loadBookings()">Refresh</button>
-        <span id="countLabel"></span>
-        <span class="spacer"></span>
-        <a class="btn btn-outline btn-sm" href="/logout">Logout</a>
+<main class="admin-wrap crm-wrap">
+    <div class="crm-head">
+        <div>
+            <h1>Manager CRM</h1>
+            <p class="sub">Jobs, technicians, earnings — <span id="lastUpdated" class="crm-dim"></span></p>
+        </div>
+        <div class="crm-actions">
+            <button class="crm-btn lg" onclick="refreshAll()">↻ Refresh</button>
+            <button class="crm-btn lg primary" onclick="openAddJob()">+ Add job</button>
+            <button class="crm-btn lg" onclick="openTechnicianForm()">+ Add technician</button>
+        </div>
     </div>
-    <div id="bookingsRoot">
-        <p class="account-empty">Loading...</p>
-    </div>
+
+    <nav class="crm-tabs" role="tablist">
+        <button class="crm-tab active" data-tab="overview">Overview</button>
+        <button class="crm-tab" data-tab="jobs">Jobs <span class="count" id="openCount">0</span></button>
+        <button class="crm-tab" data-tab="technicians">Technicians <span class="count" id="appCount" hidden>0</span></button>
+        <button class="crm-tab" data-tab="activity">Activity</button>
+    </nav>
+
+    <!-- Overview -->
+    <section class="crm-panel" id="panel-overview">
+        <div class="crm-stats" id="stats"></div>
+        <div class="crm-grid-2">
+            <div class="crm-card">
+                <h2>Jobs nobody has taken yet</h2>
+                <div id="openJobsList" class="crm-muted">Loading…</div>
+            </div>
+            <div class="crm-card">
+                <h2>Technicians this month</h2>
+                <div id="leaderboard" class="crm-muted">Loading…</div>
+            </div>
+        </div>
+        <div class="crm-card" id="lsaCard">
+            <h2>Google Local Services Ads <span class="crm-dim">— new Google leads become jobs automatically (every 5 min)</span></h2>
+            <div id="lsaBody" class="crm-muted">Loading…</div>
+        </div>
+        <div class="crm-card">
+            <h2>Jobs by channel <span class="crm-dim">— where your customers come from (this month)</span></h2>
+            <div id="channelStats" class="crm-muted">Loading…</div>
+        </div>
+        <div class="crm-card">
+            <h2>Latest activity</h2>
+            <ul class="crm-feed" id="overviewFeed"></ul>
+        </div>
+    </section>
+
+    <!-- Jobs -->
+    <section class="crm-panel" id="panel-jobs" hidden>
+        <div class="crm-toolbar" id="jobFilters">
+            <button class="crm-pill active" data-filter="all">All</button>
+            <button class="crm-pill" data-filter="open">Open (no technician)</button>
+            <button class="crm-pill" data-filter="awaiting">Awaiting acceptance</button>
+            <button class="crm-pill" data-filter="active">Active</button>
+            <button class="crm-pill" data-filter="completed">Completed</button>
+            <button class="crm-pill" data-filter="cancelled">Cancelled</button>
+            <span class="spacer"></span>
+            <select class="crm-select" id="channelFilter" aria-label="Channel"><option value="">All channels</option></select>
+            <input class="crm-input" id="jobSearch" type="search" placeholder="Search code, customer, ZIP, technician…">
+        </div>
+        <div class="crm-table-wrap" id="jobsTable"></div>
+        <details class="crm-card" id="leadIntakeBox" style="margin-top:1.25rem">
+            <summary style="cursor:pointer;font-weight:600">Lead sources — receive jobs automatically from Thumbtack, Angi, Google, Zapier…</summary>
+            <div id="leadIntakeBody" class="crm-muted" style="margin-top:.75rem">Loading…</div>
+        </details>
+    </section>
+
+    <!-- Technicians -->
+    <section class="crm-panel" id="panel-technicians" hidden>
+        <div class="crm-card" id="applicationsCard" hidden>
+            <h2>New applications <span class="crm-dim">— technicians who applied on the website</span></h2>
+            <div class="crm-table-wrap" id="applicationsTable"></div>
+        </div>
+        <div class="crm-table-wrap" id="techTable"></div>
+    </section>
+
+    <!-- Activity -->
+    <section class="crm-panel" id="panel-activity" hidden>
+        <div class="crm-card"><ul class="crm-feed" id="activityFeed"></ul></div>
+    </section>
 </main>
 
+<script src="/js/crm-common.js"></script>
 <script>
-async function loadBookings() {
-    const root = document.getElementById('bookingsRoot');
-    root.innerHTML = '<p class="account-empty">Loading...</p>';
+const { esc, money, dateTime, schedule, ago, isRecent, statusBadge, eventText, mapsLink, toast, dialog,
+        SOURCE_LABELS, sourceLabel, sourceBadge } = CRM;
+const api = (url, opts) => CRM.api(url, opts, '/login.html');
+
+const state = { jobs: [], technicians: [], events: [], dashboard: null, filter: 'all', search: '', channel: '' };
+
+// ---------- Tabs ----------
+document.querySelectorAll('.crm-tab').forEach(tab => tab.addEventListener('click', () => showTab(tab.dataset.tab)));
+function showTab(name) {
+    document.querySelectorAll('.crm-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+    document.querySelectorAll('.crm-panel').forEach(p => p.hidden = p.id !== 'panel-' + name);
+}
+
+document.getElementById('jobFilters').addEventListener('click', (e) => {
+    const pill = e.target.closest('.crm-pill');
+    if (!pill) return;
+    state.filter = pill.dataset.filter;
+    document.querySelectorAll('#jobFilters .crm-pill').forEach(p => p.classList.toggle('active', p === pill));
+    renderJobs();
+});
+document.getElementById('jobSearch').addEventListener('input', (e) => { state.search = e.target.value.toLowerCase(); renderJobs(); });
+document.getElementById('channelFilter').addEventListener('change', (e) => { state.channel = e.target.value; renderJobs(); });
+
+// ---------- Data ----------
+async function refreshAll() {
     try {
-        const res = await fetch('/api/bookings', { credentials: 'same-origin' });
-        if (res.status === 401 || res.status === 403) {
-            window.location.href = '/login.html';
-            return;
-        }
-        const json = await res.json();
-        if (!json.success) throw new Error(json.message || 'Failed');
-        const rows = json.data || [];
-        document.getElementById('countLabel').textContent = rows.length + ' booking(s)';
-        if (!rows.length) {
-            root.innerHTML = '<p class="account-empty">No bookings yet.</p>';
-            return;
-        }
-        root.innerHTML = `
-            <table class="bookings-table">
-                <thead>
-                    <tr>
-                        <th>Code</th>
-                        <th>Customer</th>
-                        <th>Date / Time</th>
-                        <th>Address</th>
-                        <th>Service</th>
-                        <th>Status</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${rows.map(b => `
-                        <tr>
-                            <td data-label="Code"><strong>${escapeHtml(b.confirmationCode)}</strong></td>
-                            <td data-label="Customer">
-                                ${escapeHtml(b.fullName)}<br>
-                                <small>${escapeHtml(b.phone)} · ${escapeHtml(b.email)}</small>
-                            </td>
-                            <td data-label="Date / Time">${b.preferredDate ? escapeHtml(b.preferredDate) : 'To be scheduled'}<br><small>${b.preferredTime ? escapeHtml(b.preferredTime) : ''}</small></td>
-                            <td data-label="Address">${escapeHtml(b.address)}, ${escapeHtml(b.city)}, ${escapeHtml(b.state)} ${escapeHtml(b.zipCode || '')}</td>
-                            <td data-label="Service">
-                                ${escapeHtml(b.applianceType)}
-                                ${b.description ? `<br><small>${escapeHtml(b.description)}</small>` : ''}
-                            </td>
-                            <td data-label="Status"><span class="badge">${escapeHtml(b.status || '')}</span></td>
-                        </tr>
-                    `).join('')}
-                </tbody>
-            </table>
-        `;
+        const [dashboard, jobs, technicians, events] = await Promise.all([
+            api('/api/admin/dashboard'),
+            api('/api/admin/jobs'),
+            api('/api/admin/technicians'),
+            api('/api/admin/events?limit=150')
+        ]);
+        Object.assign(state, { dashboard, jobs, technicians, events });
+        renderAll();
+        document.getElementById('lastUpdated').textContent = 'updated ' + new Date().toLocaleTimeString('en-US');
     } catch (e) {
-        root.innerHTML = '<p class="account-empty">Failed to load bookings. Is the server running?</p>';
+        toast('Failed to load: ' + e.message, true);
     }
 }
 
-function escapeHtml(str) {
-    return String(str ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+function renderAll() {
+    renderStats();
+    renderOverview();
+    renderChannels();
+    renderJobs();
+    renderTechnicians();
+    renderFeed('activityFeed', state.events);
+    renderFeed('overviewFeed', state.events.slice(0, 10));
+    if (!renderAll.leadIntakeDone) { renderAll.leadIntakeDone = true; renderLeadIntake(); }
+    renderLsa();
+    document.getElementById('openCount').textContent = state.dashboard.openJobs;
+    const apps = pendingApps().length;
+    const appCount = document.getElementById('appCount');
+    appCount.textContent = apps;
+    appCount.hidden = apps === 0;
 }
 
-loadBookings();
+// ---------- Overview ----------
+function renderStats() {
+    const d = state.dashboard;
+    const card = (label, value, hint, cls = '') =>
+        `<div class="crm-stat ${cls}"><div class="label">${label}</div><div class="value">${value}</div>${hint ? `<div class="hint">${hint}</div>` : ''}</div>`;
+    document.getElementById('stats').innerHTML = [
+        card('Open jobs', d.openJobs, 'No technician yet', d.openJobs ? 'warn' : ''),
+        card('Awaiting acceptance', d.awaitingAcceptance, 'Assigned, not accepted', d.awaitingAcceptance ? 'warn' : ''),
+        card('Active jobs', d.activeJobs, 'Assigned + in progress'),
+        card('Completed today', d.completedToday, d.completedThisMonth + ' this month'),
+        card('Revenue (month)', money(d.revenueThisMonth), 'All time ' + money(d.revenueAllTime)),
+        card('Technician payouts (month)', money(d.payoutsThisMonth), 'All time ' + money(d.payoutsAllTime)),
+        card('Company profit (month)', money(d.profitThisMonth), 'After payouts & parts ' + money(d.partsThisMonth), 'good'),
+        card('Technicians', d.activeTechnicians, d.onlineTechnicians + ' online now'),
+    ].join('') + (pendingApps().length
+        ? card('New applications', pendingApps().length, '<a href="#" onclick="showTab(\'technicians\');return false">Review →</a>', 'warn')
+        : '');
+}
+
+function renderOverview() {
+    const open = state.jobs.filter(isOpenJob);
+    document.getElementById('openJobsList').innerHTML = open.length ? `
+        <table class="crm-table"><tbody>
+        ${open.slice(0, 8).map(j => `
+            <tr>
+                <td><strong>${esc(j.confirmationCode)}</strong><br><small>waiting ${ago(j.createdAt).replace(' ago', '')}</small><br>${sourceBadge(jobSource(j), j.sourceDetail)}</td>
+                <td>${esc(j.applianceType)}<br><small>${esc(j.city)}, ${esc(j.state)} ${esc(j.zipCode)}</small></td>
+                <td>${schedule(j.preferredDate, j.preferredTime)}</td>
+                <td><button class="crm-btn primary" onclick="openAssign(${j.id})">Assign</button></td>
+            </tr>`).join('')}
+        </tbody></table>` : '<p class="crm-muted">All jobs have a technician 👍</p>';
+
+    const techs = [...state.technicians].filter(t => t.active)
+        .sort((a, b) => Number(b.stats.earnedThisMonth) - Number(a.stats.earnedThisMonth));
+    document.getElementById('leaderboard').innerHTML = techs.length ? `
+        <table class="crm-table">
+            <thead><tr><th>Technician</th><th class="num">Active</th><th class="num">Done</th><th class="num">Declined</th><th class="num">Revenue</th><th class="num">Earned</th></tr></thead>
+            <tbody>${techs.map(t => `
+                <tr>
+                    <td>${onlineDot(t)}${esc(t.fullName)}</td>
+                    <td class="num">${t.stats.activeJobs}</td>
+                    <td class="num">${t.stats.completedJobs}</td>
+                    <td class="num">${t.stats.declinedCount + t.stats.releasedCount}</td>
+                    <td class="num">${money(t.stats.revenueThisMonth)}</td>
+                    <td class="num"><strong>${money(t.stats.earnedThisMonth)}</strong></td>
+                </tr>`).join('')}
+            </tbody>
+        </table>` : '<p class="crm-muted">No technicians yet. Click “Add technician”.</p>';
+}
+
+const jobSource = (j) => j.source || 'website';
+
+function renderChannels() {
+    const now = new Date();
+    const thisMonth = state.jobs.filter(j => {
+        const d = new Date(j.createdAt);
+        return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+    });
+    const groups = {};
+    for (const j of thisMonth) {
+        const g = groups[jobSource(j)] ||= { jobs: 0, open: 0, completed: 0, revenue: 0 };
+        g.jobs++;
+        if (isOpenJob(j)) g.open++;
+        if (j.status === 'COMPLETED') { g.completed++; g.revenue += Number(j.jobAmount || 0); }
+    }
+    const rows = Object.entries(groups).sort((a, b) => b[1].jobs - a[1].jobs);
+    document.getElementById('channelStats').innerHTML = rows.length ? `
+        <table class="crm-table">
+            <thead><tr><th>Channel</th><th class="num">Jobs</th><th class="num">Still open</th><th class="num">Completed</th><th class="num">Revenue</th><th></th></tr></thead>
+            <tbody>${rows.map(([src, g]) => `
+                <tr>
+                    <td>${sourceBadge(src)}</td>
+                    <td class="num">${g.jobs}</td>
+                    <td class="num">${g.open}</td>
+                    <td class="num">${g.completed}</td>
+                    <td class="num">${money(g.revenue)}</td>
+                    <td><button class="crm-btn" onclick="showChannel('${esc(src)}')">View jobs</button></td>
+                </tr>`).join('')}
+            </tbody>
+        </table>` : '<p class="crm-muted">No jobs this month yet.</p>';
+
+    // Channel filter options = every channel that has jobs.
+    const select = document.getElementById('channelFilter');
+    const all = [...new Set(state.jobs.map(jobSource))].sort();
+    select.innerHTML = '<option value="">All channels</option>' +
+        all.map(src => `<option value="${esc(src)}" ${src === state.channel ? 'selected' : ''}>${esc(sourceLabel(src))}</option>`).join('');
+}
+
+function showChannel(src) {
+    state.channel = src;
+    state.filter = 'all';
+    document.querySelectorAll('#jobFilters .crm-pill').forEach(p => p.classList.toggle('active', p.dataset.filter === 'all'));
+    document.getElementById('channelFilter').value = src;
+    renderJobs();
+    showTab('jobs');
+}
+
+function renderFeed(id, events) {
+    document.getElementById(id).innerHTML = events.length
+        ? events.map(e => `<li><time title="${esc(e.createdAt)}">${dateTime(e.createdAt)}</time><span>${eventText(e)}</span></li>`).join('')
+        : '<li class="crm-muted">No activity yet.</li>';
+}
+
+const isOpenJob = (j) => (j.status === 'CONFIRMED' || j.status === 'PENDING') && !j.technicianId;
+const onlineDot = (t) => `<span class="dot ${isRecent(t.lastSeenAt, 15) ? 'on' : ''}" title="Last seen ${ago(t.lastSeenAt)}"></span>`;
+
+// ---------- Jobs ----------
+function jobMatchesFilter(j) {
+    switch (state.filter) {
+        case 'open': return isOpenJob(j);
+        case 'awaiting': return j.status === 'ASSIGNED' && j.awaitingAcceptance;
+        case 'active': return j.status === 'ASSIGNED' || j.status === 'IN_PROGRESS';
+        case 'completed': return j.status === 'COMPLETED';
+        case 'cancelled': return j.status === 'CANCELLED';
+        default: return true;
+    }
+}
+
+function renderJobs() {
+    const q = state.search;
+    const rows = state.jobs.filter(jobMatchesFilter)
+        .filter(j => !state.channel || jobSource(j) === state.channel)
+        .filter(j => !q || [
+        j.confirmationCode, j.fullName, j.phone, j.zipCode, j.city, j.applianceType, j.technicianName, sourceLabel(jobSource(j))
+    ].some(v => String(v ?? '').toLowerCase().includes(q)));
+
+    const root = document.getElementById('jobsTable');
+    if (!rows.length) { root.innerHTML = '<p class="account-empty">No jobs match.</p>'; return; }
+    root.innerHTML = `
+        <table class="crm-table">
+            <thead><tr>
+                <th>Job</th><th>Customer</th><th>Location</th><th>Service / time</th>
+                <th>Technician</th><th>Status</th><th class="num">Amount</th><th class="num">Tech pay</th><th>Actions</th>
+            </tr></thead>
+            <tbody>${rows.map(jobRow).join('')}</tbody>
+        </table>`;
+}
+
+function jobRow(j) {
+    const closed = j.status === 'COMPLETED' || j.status === 'CANCELLED';
+    const active = j.status === 'ASSIGNED' || j.status === 'IN_PROGRESS';
+    const actions = [];
+    if (!closed) actions.push(`<button class="crm-btn primary" onclick="openAssign(${j.id})">${j.technicianId ? 'Reassign' : 'Assign'}</button>`);
+    if (active) actions.push(`<button class="crm-btn" onclick="openComplete(${j.id})">Complete</button>`);
+    if (active) actions.push(`<button class="crm-btn" onclick="unassign(${j.id})">Unassign</button>`);
+    if (j.status === 'COMPLETED') actions.push(`<button class="crm-btn" onclick="openFinancials(${j.id})">Edit $</button>`);
+    actions.push(`<button class="crm-btn" onclick="openHistory(${j.id})">History</button>`);
+    if (!closed) actions.push(`<button class="crm-btn danger" onclick="cancelJob(${j.id})">Cancel</button>`);
+
+    return `
+        <tr>
+            <td><strong>${esc(j.confirmationCode)}</strong><br><small>${dateTime(j.createdAt)}</small><br>${sourceBadge(jobSource(j), j.sourceDetail)}</td>
+            <td>${esc(j.fullName)}<br><small>${esc(j.phone)}</small></td>
+            <td>${esc(j.address)}<br><small>${esc(j.city)}, ${esc(j.state)} <strong>${esc(j.zipCode)}</strong></small></td>
+            <td>${esc(j.applianceType)}<br><small>${schedule(j.preferredDate, j.preferredTime)}</small></td>
+            <td>${j.technicianName ? `${esc(j.technicianName)}<br><small>${j.acceptedAt ? 'accepted ' + ago(j.acceptedAt) : 'assigned ' + ago(j.assignedAt)}</small>` : '<span class="crm-muted">—</span>'}</td>
+            <td>${statusBadge(j)}</td>
+            <td class="num">${money(j.jobAmount)}</td>
+            <td class="num">${money(j.technicianEarning)}</td>
+            <td><div class="crm-actions">${actions.join('')}</div></td>
+        </tr>`;
+}
+
+const findJob = (id) => state.jobs.find(j => j.id === id);
+
+let servicesCache = null;
+async function applianceOptions() {
+    if (!servicesCache) {
+        try {
+            const res = await fetch('/api/services');
+            const json = await res.json();
+            servicesCache = [...new Set((json.data || []).map(s => s.name))];
+        } catch (e) { servicesCache = []; }
+        if (!servicesCache.length) servicesCache = ['Refrigerator', 'Washer', 'Dryer', 'Dishwasher', 'Oven', 'Range', 'Microwave'];
+    }
+    return servicesCache;
+}
+
+async function openAddJob() {
+    const appliances = await applianceOptions();
+    const techs = state.technicians.filter(t => t.active);
+    const sources = ['phone', 'google-ads', 'google-business', 'google', 'thumbtack', 'angi', 'homeadvisor', 'yelp',
+        'facebook', 'instagram', 'nextdoor', 'craigslist', 'referral', 'other'];
+    const saved = await dialog({
+        title: 'Add job',
+        wide: true,
+        submitLabel: 'Create job',
+        body: `
+            <div class="crm-form">
+                <label>Customer name<input name="fullName" autocomplete="off"></label>
+                <label>Phone *<input name="phone" type="tel" required></label>
+                <label class="full">Street address<input name="address" placeholder="123 Main St, Apt 4"></label>
+                <label>City<input name="city"></label>
+                <label>State<input name="state" maxlength="20" placeholder="NY"></label>
+                <label>ZIP code *<input name="zipCode" required pattern="\\d{5}(-\\d{4})?" inputmode="numeric" placeholder="11256"></label>
+                <label>Email<input name="email" type="email"></label>
+                <label>Appliance *<select name="applianceType" required>
+                    ${appliances.map(a => `<option>${esc(a)}</option>`).join('')}
+                    <option value="Other">Other</option>
+                </select></label>
+                <label>Source<select name="source">
+                    ${sources.map(s => `<option value="${s}">${SOURCE_LABELS[s]}</option>`).join('')}
+                </select></label>
+                <label>Preferred date<input name="preferredDate" type="date"></label>
+                <label>Preferred time<input name="preferredTime" type="time" step="1800"></label>
+                <label class="full">Problem description<textarea name="description" placeholder="Not cooling, makes noise…"></textarea></label>
+                <label class="full">Technician
+                    <select name="technicianId">
+                        <option value="">Leave open — technicians near the ZIP will see it in “Jobs near me”</option>
+                        ${techs.map(t => `<option value="${t.id}">${esc(t.fullName)} (ZIP ${esc(t.baseZipCode)})</option>`).join('')}
+                    </select></label>
+            </div>`,
+        onSubmit: (f) => api('/api/admin/jobs', { method: 'POST', body: {
+            fullName: f.fullName.value, phone: f.phone.value, email: f.email.value,
+            address: f.address.value, city: f.city.value, state: f.state.value, zipCode: f.zipCode.value.trim(),
+            applianceType: f.applianceType.value, description: f.description.value, source: f.source.value,
+            preferredDate: f.preferredDate.value || null,
+            preferredTime: f.preferredTime.value ? f.preferredTime.value.slice(0, 5) : null,
+            technicianId: f.technicianId.value ? Number(f.technicianId.value) : null } })
+    });
+    if (saved) { toast('Job created'); refreshAll(); }
+}
+
+async function renderLsa() {
+    const body = document.getElementById('lsaBody');
+    let s;
+    try { s = await api('/api/admin/google-lsa'); } catch (e) { body.textContent = e.message; return; }
+    if (!s.configured) {
+        body.innerHTML = `<p><span class="st st-open">not connected</span> Missing settings: <code>${s.missing.map(esc).join('</code>, <code>')}</code></p>
+            <p style="margin-top:.4rem">Add them in Render → Environment (and .env.local), then restart.</p>`;
+        return;
+    }
+    body.innerHTML = `
+        <p><span class="st st-completed">connected</span>
+           Accounts: ${s.accounts.map(a => `<code>${esc(a.customerId)}</code> → ZIP ${esc(a.defaultZip || '?')}`).join(', ')}</p>
+        <p style="margin-top:.4rem">Last check: ${s.lastRunAt ? dateTime(s.lastRunAt) : 'not yet'} ·
+           new jobs last check: ${s.lastImported} · total since restart: ${s.totalImported}</p>
+        ${s.lastError ? `<p class="crm-error">${esc(s.lastError)}</p>` : ''}
+        <p style="margin-top:.6rem"><button class="crm-btn primary" id="lsaSyncBtn">Check Google now</button></p>`;
+    document.getElementById('lsaSyncBtn').addEventListener('click', async (e) => {
+        e.target.disabled = true;
+        e.target.textContent = 'Checking…';
+        try {
+            const r = await api('/api/admin/google-lsa/sync', { method: 'POST' });
+            toast(r.error ? 'Google: ' + r.error : `${r.imported} new Google job(s)`, !!r.error);
+            refreshAll();
+        } catch (err) { toast(err.message, true); }
+        renderLsa();
+    });
+}
+
+async function renderLeadIntake() {
+    const body = document.getElementById('leadIntakeBody');
+    let info;
+    try { info = await api('/api/admin/lead-intake'); } catch (e) { body.textContent = e.message; return; }
+    const example = JSON.stringify({ lead_id: 'TT-12345', name: 'Jane Doe', phone: '+1 718 555 0101',
+        address: '45 Ocean Ave', city: 'Brooklyn', state: 'NY', zip: '11256',
+        service: 'Refrigerator', description: 'Not cooling' }, null, 2);
+    body.innerHTML = `
+        <p>Status: ${info.configured ? '<span class="st st-completed">enabled</span>'
+            : '<span class="st st-open">disabled</span> — set <code>LEADS_API_KEY</code> in Render → Environment (and .env.local), then restart.'}</p>
+        <p style="margin-top:.6rem">Webhook URL (send with header <code>X-Api-Key: &lt;LEADS_API_KEY&gt;</code>):</p>
+        <p class="crm-calc" style="margin:.35rem 0;word-break:break-all"><code>${esc(info.url)}?source=thumbtack</code></p>
+        <p>Change <code>source=</code> to <code>angi</code>, <code>google</code>, <code>yelp</code>… so you can see where each job came from.
+           If a platform only lets you enter a URL, add <code>&amp;key=&lt;LEADS_API_KEY&gt;</code> instead of the header.</p>
+        <p style="margin-top:.6rem">Platforms that email you leads: use Zapier / Make (“Email parser” → “Webhook POST”) to forward them here.
+           Accepted fields (any of the common names work): name, phone, email, address, city, state, zip, service, description, lead_id.</p>
+        <pre class="crm-calc" style="margin-top:.5rem;overflow-x:auto">${esc(example)}</pre>`;
+}
+
+async function openAssign(jobId) {
+    const job = findJob(jobId);
+    let suggestions;
+    try { suggestions = await api(`/api/admin/jobs/${jobId}/suggestions`); }
+    catch (e) { return toast(e.message, true); }
+
+    const body = `
+        <p class="crm-muted" style="margin-bottom:.75rem">${esc(job.applianceType)} · ${esc(job.city)}, ${esc(job.state)} <strong>${esc(job.zipCode)}</strong></p>
+        ${suggestions.length ? `<div class="crm-suggest">${suggestions.map(s => `
+            <button type="button" data-tech="${s.technicianId}" ${s.technicianId === job.technicianId ? 'disabled' : ''}>
+                <span>
+                    <strong>${esc(s.fullName)}</strong> ${s.technicianId === job.technicianId ? '(current)' : ''}<br>
+                    <span class="meta">${esc(s.phone)} · ${s.activeJobs} active job(s)
+                        ${s.coversZip ? ' · covers this ZIP' : ''}${!s.skillMatch ? ' · ⚠ skill not listed' : ''}</span>
+                </span>
+                <span class="tech-distance">${s.distanceMiles != null ? s.distanceMiles + ' mi' : '? mi'}
+                    ${!(s.coversZip || s.withinRadius) ? '<br><span class="meta">outside area</span>' : ''}</span>
+            </button>`).join('')}</div>` : '<p class="crm-muted">No active technicians.</p>'}`;
+
+    const dlgPromise = dialog({ title: `Assign ${job.confirmationCode}`, body, wide: true });
+    document.querySelectorAll('.crm-suggest button[data-tech]').forEach(btn => btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try {
+            await api(`/api/admin/jobs/${jobId}/assign`, { method: 'POST', body: { technicianId: Number(btn.dataset.tech) } });
+            toast('Job assigned — technician must accept it');
+            btn.closest('dialog').close();
+            refreshAll();
+        } catch (e) { toast(e.message, true); btn.disabled = false; }
+    }));
+    await dlgPromise;
+}
+
+async function unassign(jobId) {
+    if (!confirm('Remove the technician and put the job back in the open pool?')) return;
+    try { await api(`/api/admin/jobs/${jobId}/unassign`, { method: 'POST' }); toast('Job returned to pool'); refreshAll(); }
+    catch (e) { toast(e.message, true); }
+}
+
+async function cancelJob(jobId) {
+    const note = prompt('Cancel this job? Optional reason:');
+    if (note === null) return;
+    try { await api(`/api/admin/jobs/${jobId}/cancel`, { method: 'POST', body: { note } }); toast('Job cancelled'); refreshAll(); }
+    catch (e) { toast(e.message, true); }
+}
+
+function completeForm(job) {
+    return `
+        <div class="crm-form">
+            <label>Total charged to customer ($)<input name="jobAmount" type="number" min="0" step="0.01" required value="${job.jobAmount ?? ''}"></label>
+            <label>Parts cost ($)<input name="partsCost" type="number" min="0" step="0.01" value="${job.partsCost ?? 0}"></label>
+            <label class="full">Note<textarea name="note">${esc(job.technicianNote || '')}</textarea></label>
+        </div>`;
+}
+
+async function openComplete(jobId) {
+    const job = findJob(jobId);
+    const saved = await dialog({
+        title: `Complete ${job.confirmationCode} (${job.technicianName})`,
+        body: completeForm(job),
+        submitLabel: 'Mark completed',
+        onSubmit: (f) => api(`/api/admin/jobs/${jobId}/complete`, { method: 'POST', body: {
+            jobAmount: f.jobAmount.value, partsCost: f.partsCost.value || 0, note: f.note.value } })
+    });
+    if (saved) { toast('Job completed'); refreshAll(); }
+}
+
+async function openFinancials(jobId) {
+    const job = findJob(jobId);
+    const saved = await dialog({
+        title: `Edit money — ${job.confirmationCode}`,
+        body: `
+            <div class="crm-form">
+                <label>Total charged ($)<input name="jobAmount" type="number" min="0" step="0.01" value="${job.jobAmount ?? ''}"></label>
+                <label>Parts cost ($)<input name="partsCost" type="number" min="0" step="0.01" value="${job.partsCost ?? 0}"></label>
+                <label class="full">Technician pay ($) — leave empty to recalculate from commission
+                    <input name="technicianEarning" type="number" min="0" step="0.01" placeholder="auto"></label>
+            </div>
+            <p class="crm-calc" style="margin-top:.75rem">Current: tech pay <strong>${money(job.technicianEarning)}</strong>, company <strong>${money(job.companyEarning)}</strong></p>`,
+        onSubmit: (f) => api(`/api/admin/jobs/${jobId}/financials`, { method: 'PUT', body: {
+            jobAmount: f.jobAmount.value || null, partsCost: f.partsCost.value || null,
+            technicianEarning: f.technicianEarning.value || null } })
+    });
+    if (saved) { toast('Saved'); refreshAll(); }
+}
+
+async function openHistory(jobId) {
+    const job = findJob(jobId);
+    let events;
+    try { events = await api(`/api/admin/jobs/${jobId}/history`); }
+    catch (e) { return toast(e.message, true); }
+    dialog({
+        title: `History — ${job.confirmationCode}`,
+        wide: true,
+        body: `
+            <p style="margin-bottom:.5rem">Channel: ${sourceBadge(jobSource(job))} ${job.sourceDetail ? `<span class="crm-dim">${esc(job.sourceDetail)}</span>` : ''}</p>
+            <p class="crm-muted" style="margin-bottom:.5rem">${esc(job.fullName)} · ${esc(job.phone)} · ${esc(job.applianceType)}<br>
+               ${esc(job.address)}, ${esc(job.city)}, ${esc(job.state)} ${esc(job.zipCode)}</p>
+            ${job.description && job.description !== '-' ? `<p class="crm-calc" style="margin-bottom:.75rem">${esc(job.description)}</p>` : ''}
+            ${job.status === 'COMPLETED' ? `<p class="crm-calc" style="margin-bottom:.75rem">
+                Charged <strong>${money(job.jobAmount)}</strong> · Parts ${money(job.partsCost)} ·
+                Tech <strong>${money(job.technicianEarning)}</strong> · Company <strong>${money(job.companyEarning)}</strong></p>` : ''}
+            <ul class="crm-feed">${events.map(e =>
+                `<li><time>${dateTime(e.createdAt)}</time><span>${eventText(e)} <span class="crm-dim">(${esc(e.actor || '')})</span></span></li>`
+            ).join('') || '<li class="crm-muted">No events.</li>'}</ul>`
+    });
+}
+
+// ---------- Technicians ----------
+const pendingApps = () => state.technicians.filter(t => t.approvalStatus === 'PENDING');
+
+function renderApplications() {
+    const apps = pendingApps();
+    document.getElementById('applicationsCard').hidden = apps.length === 0;
+    if (!apps.length) return;
+    document.getElementById('applicationsTable').innerHTML = `
+        <table class="crm-table">
+            <thead><tr><th>Applicant</th><th>Area</th><th>Experience / skills</th><th>Message</th><th>Applied</th><th>Actions</th></tr></thead>
+            <tbody>${apps.map(t => `
+                <tr>
+                    <td><strong>${esc(t.fullName)}</strong><br><small><a href="tel:${esc(t.phone)}">${esc(t.phone)}</a> · ${esc(t.email)}</small></td>
+                    <td>ZIP <strong>${esc(t.baseZipCode)}</strong><br><small>${t.serviceRadiusMiles} mi radius</small></td>
+                    <td>${t.experienceYears != null ? t.experienceYears + ' yrs' : '—'}<br><small>${esc(t.skills || 'All appliances')}</small></td>
+                    <td><small>${esc(t.applicationNote || '—')}</small></td>
+                    <td><small>${dateTime(t.createdAt)}</small></td>
+                    <td><div class="crm-actions">
+                        <button class="crm-btn primary" onclick="approveTechnician(${t.id})">Approve</button>
+                        <button class="crm-btn danger" onclick="rejectTechnician(${t.id})">Reject</button>
+                    </div></td>
+                </tr>`).join('')}
+            </tbody>
+        </table>`;
+}
+
+async function approveTechnician(id) {
+    const t = state.technicians.find(x => x.id === id);
+    const saved = await dialog({
+        title: `Approve ${t.fullName}`,
+        submitLabel: 'Approve & activate',
+        body: `
+            <p class="crm-muted" style="margin-bottom:.75rem">They will be able to sign in and take jobs right away.</p>
+            <div class="crm-form">
+                <label>Commission — technician share (%)<input name="commissionPercent" type="number" min="0" max="100" step="0.5" value="${Number(t.commissionPercent)}"></label>
+                <label>Service radius (miles)<input name="serviceRadiusMiles" type="number" min="1" max="500" value="${t.serviceRadiusMiles}"></label>
+            </div>`,
+        onSubmit: (f) => api(`/api/admin/technicians/${id}/approve`, { method: 'POST', body: {
+            commissionPercent: f.commissionPercent.value, serviceRadiusMiles: Number(f.serviceRadiusMiles.value) } })
+    });
+    if (saved) { toast(`${t.fullName} approved — let them know they can sign in`); refreshAll(); }
+}
+
+async function rejectTechnician(id) {
+    const t = state.technicians.find(x => x.id === id);
+    if (!confirm(`Reject the application from ${t.fullName}?`)) return;
+    try { await api(`/api/admin/technicians/${id}/reject`, { method: 'POST' }); toast('Application rejected'); refreshAll(); }
+    catch (e) { toast(e.message, true); }
+}
+
+function renderTechnicians() {
+    renderApplications();
+    const root = document.getElementById('techTable');
+    const list = state.technicians.filter(t => t.approvalStatus !== 'PENDING');
+    if (!list.length) {
+        root.innerHTML = '<p class="account-empty">No technicians yet. Click “+ Add technician”.</p>';
+        return;
+    }
+    root.innerHTML = `
+        <table class="crm-table">
+            <thead><tr>
+                <th>Technician</th><th>Service area</th><th>Location</th>
+                <th class="num">Active</th><th class="num">Done</th><th class="num">Taken</th><th class="num">Declined / returned</th>
+                <th class="num">Earned (month)</th><th class="num">Earned (total)</th><th class="num">Revenue (total)</th><th>Actions</th>
+            </tr></thead>
+            <tbody>${list.map(techRow).join('')}</tbody>
+        </table>`;
+}
+
+function techRow(t) {
+    const s = t.stats;
+    const loc = t.lastLatitude != null
+        ? `<a href="${mapsLink(t.lastLatitude, t.lastLongitude)}" target="_blank" rel="noopener">📍 Map</a><br><small>${ago(t.lastLocationAt)}</small>`
+        : '<span class="crm-muted">not shared</span>';
+    return `
+        <tr ${t.active ? '' : 'style="opacity:.55"'}>
+            <td>${onlineDot(t)}<strong>${esc(t.fullName)}</strong> ${t.approvalStatus === 'REJECTED' ? '<span class="st st-cancelled">rejected</span>' : t.active ? '' : '<span class="st st-cancelled">inactive</span>'}<br>
+                <small>${esc(t.phone)} · ${esc(t.email)}</small><br>
+                <small>Commission ${Number(t.commissionPercent)}% · seen ${ago(t.lastSeenAt)}</small></td>
+            <td>ZIP <strong>${esc(t.baseZipCode)}</strong> · ${t.serviceRadiusMiles} mi
+                ${t.serviceZipCodes ? `<br><small>+ ${esc(t.serviceZipCodes.split(',').join(', '))}</small>` : ''}
+                ${t.skills ? `<br><small>Skills: ${esc(t.skills)}</small>` : ''}</td>
+            <td>${loc}</td>
+            <td class="num">${s.activeJobs}${s.awaitingAcceptance ? `<br><small>${s.awaitingAcceptance} not accepted</small>` : ''}</td>
+            <td class="num">${s.completedJobs}</td>
+            <td class="num">${s.claimedCount}<br><small>+${s.assignedByAdminCount} by you</small></td>
+            <td class="num">${s.declinedCount} / ${s.releasedCount}</td>
+            <td class="num"><strong>${money(s.earnedThisMonth)}</strong></td>
+            <td class="num">${money(s.totalEarned)}</td>
+            <td class="num">${money(s.totalRevenue)}</td>
+            <td><div class="crm-actions">
+                <button class="crm-btn" onclick="openTechnicianForm(${t.id})">Edit</button>
+                <button class="crm-btn" onclick="showTechJobs(${t.id})">Jobs</button>
+                ${t.approvalStatus === 'REJECTED'
+                    ? `<button class="crm-btn" onclick="approveTechnician(${t.id})">Approve</button>`
+                    : `<button class="crm-btn ${t.active ? 'danger' : ''}" onclick="toggleActive(${t.id}, ${!t.active})">${t.active ? 'Deactivate' : 'Activate'}</button>`}
+            </div></td>
+        </tr>`;
+}
+
+function showTechJobs(techId) {
+    const t = state.technicians.find(x => x.id === techId);
+    state.filter = 'all';
+    document.querySelectorAll('#jobFilters .crm-pill').forEach(p => p.classList.toggle('active', p.dataset.filter === 'all'));
+    document.getElementById('jobSearch').value = t.fullName;
+    state.search = t.fullName.toLowerCase();
+    renderJobs();
+    showTab('jobs');
+}
+
+async function toggleActive(id, value) {
+    if (!value && !confirm('Deactivate this technician? They will not see new jobs and cannot sign in.')) return;
+    try { await api(`/api/admin/technicians/${id}/active?value=${value}`, { method: 'POST' }); refreshAll(); }
+    catch (e) { toast(e.message, true); }
+}
+
+async function openTechnicianForm(id) {
+    const t = id ? state.technicians.find(x => x.id === id) : null;
+    const v = (x) => esc(x ?? '');
+    const saved = await dialog({
+        title: t ? `Edit ${t.fullName}` : 'Add technician',
+        wide: true,
+        submitLabel: t ? 'Save' : 'Create technician',
+        body: `
+            <div class="crm-form">
+                <label>Full name<input name="fullName" required value="${v(t?.fullName)}"></label>
+                <label>Phone<input name="phone" type="tel" required value="${v(t?.phone)}"></label>
+                <label>Email (login)<input name="email" type="email" required value="${v(t?.email)}"></label>
+                <label>${t ? 'New password (leave empty to keep)' : 'Password'}
+                    <input name="password" type="text" minlength="6" ${t ? '' : 'required'} autocomplete="new-password"></label>
+                <label>Base ZIP code<input name="baseZipCode" required pattern="\\d{5}(-\\d{4})?" value="${v(t?.baseZipCode)}"></label>
+                <label>Service radius (miles)<input name="serviceRadiusMiles" type="number" min="1" max="500" value="${t?.serviceRadiusMiles ?? 25}"></label>
+                <label class="full">Extra service areas — ZIP codes, the radius applies around each one (comma separated)
+                    <input name="serviceZipCodes" placeholder="10001, 10002, 07030" value="${v(t?.serviceZipCodes)}"></label>
+                <label>Commission — technician share (%)<input name="commissionPercent" type="number" min="0" max="100" step="0.5" value="${t ? Number(t.commissionPercent) : 50}"></label>
+                <label>Skills (empty = all appliances)<input name="skills" placeholder="Refrigerator, Washer, Dryer" value="${v(t?.skills)}"></label>
+            </div>`,
+        onSubmit: (f) => {
+            const body = {
+                fullName: f.fullName.value, phone: f.phone.value, email: f.email.value,
+                password: f.password.value || null, baseZipCode: f.baseZipCode.value,
+                serviceRadiusMiles: Number(f.serviceRadiusMiles.value) || 25,
+                serviceZipCodes: f.serviceZipCodes.value, commissionPercent: f.commissionPercent.value,
+                skills: f.skills.value
+            };
+            return t ? api(`/api/admin/technicians/${t.id}`, { method: 'PUT', body })
+                     : api('/api/admin/technicians', { method: 'POST', body });
+        }
+    });
+    if (saved) {
+        toast(t ? 'Technician updated' : 'Technician created — they can sign in at /technician/login.html');
+        refreshAll();
+    }
+}
+
+refreshAll();
+setInterval(() => { if (!document.querySelector('dialog[open]')) refreshAll(); }, 30000);
 </script>
 </body>
 </html>

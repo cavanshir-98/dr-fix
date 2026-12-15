@@ -16,10 +16,14 @@ public class AuthHandlers implements AuthenticationSuccessHandler, Authenticatio
     public void onAuthenticationSuccess(HttpServletRequest request,
                                         HttpServletResponse response,
                                         Authentication authentication) throws IOException {
-        boolean isAdmin = authentication.getAuthorities().stream()
-                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        boolean isAdmin = hasRole(authentication, "ROLE_ADMIN");
+        boolean isTechnician = hasRole(authentication, "ROLE_TECHNICIAN");
 
-        response.sendRedirect(isAdmin ? "/admin.html" : "/account.html");
+        response.sendRedirect(isAdmin ? "/admin.html" : isTechnician ? "/technician.html" : "/account.html");
+    }
+
+    private static boolean hasRole(Authentication authentication, String role) {
+        return authentication.getAuthorities().stream().anyMatch(a -> role.equals(a.getAuthority()));
     }
 
     @Override
@@ -28,7 +32,11 @@ public class AuthHandlers implements AuthenticationSuccessHandler, Authenticatio
                                         org.springframework.security.core.AuthenticationException exception)
             throws IOException {
         String uri = request.getRequestURI();
-        if (uri.contains("/login/customer")) {
+        if (uri.contains("/login/technician")) {
+            String code = exception instanceof org.springframework.security.authentication.LockedException ? "pending"
+                    : exception instanceof org.springframework.security.authentication.DisabledException ? "disabled" : "1";
+            response.sendRedirect("/technician/login.html?error=" + code);
+        } else if (uri.contains("/login/customer")) {
             response.sendRedirect("/account/login.html?error=1");
         } else {
             response.sendRedirect("/login.html?error=1");

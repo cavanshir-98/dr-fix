@@ -6,6 +6,42 @@ let step1AdvanceTimer = null;
 let allServices = [];
 let loggedInCustomer = null;
 
+// ---- Marketing attribution: remember where the visitor came from (Google, Facebook, other site...) ----
+const ATTRIBUTION_KEY = 'drfix.attribution';
+const ATTRIBUTION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+function captureAttribution() {
+    try {
+        const params = new URLSearchParams(location.search);
+        const data = {};
+        ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'gbraid', 'wbraid', 'fbclid', 'msclkid']
+            .forEach(k => { if (params.get(k)) data[k] = params.get(k).slice(0, 200); });
+        let referrerHost = '';
+        try { referrerHost = document.referrer ? new URL(document.referrer).host : ''; } catch (e) { /* ignore */ }
+        if (referrerHost && referrerHost !== location.host) data.referrer = document.referrer.slice(0, 300);
+
+        // Only overwrite the stored channel when this visit actually came from somewhere (not a direct/internal visit).
+        if (Object.keys(data).length) {
+            data.landing = (location.pathname + location.search).slice(0, 200);
+            data.at = Date.now();
+            localStorage.setItem(ATTRIBUTION_KEY, JSON.stringify(data));
+        }
+    } catch (e) { /* storage disabled */ }
+}
+
+function getAttribution() {
+    try {
+        const data = JSON.parse(localStorage.getItem(ATTRIBUTION_KEY) || 'null');
+        if (!data || Date.now() - data.at > ATTRIBUTION_TTL_MS) return {};
+        const { at, ...rest } = data;
+        return rest;
+    } catch (e) {
+        return {};
+    }
+}
+
+captureAttribution();
+
 document.addEventListener('DOMContentLoaded', () => {
     initNavbar();
     initMobileMenu();
@@ -331,7 +367,8 @@ function initBookingForm() {
             address: fd.get('address') || '',
             city: fd.get('city') || '',
             state: fd.get('state') || '',
-            zipCode: fd.get('zipCode') || ''
+            zipCode: fd.get('zipCode') || '',
+            attribution: getAttribution()
         };
 
         try {
@@ -387,16 +424,16 @@ function showBookingSuccess(data) {
     `;
 
     const successMessage = document.getElementById('bookingSuccessMessage');
-    if (data.smsSent) {
-        if (successMessage) {
-            successMessage.textContent = 'Booking confirmed! Your confirmation code was sent by text message.';
-        }
-        showToast('Booking confirmed — SMS sent', 'success');
-    } else if (data.emailSent) {
+    if (data.emailSent) {
         if (successMessage) {
             successMessage.textContent = 'Booking confirmed! Our team was notified by email automatically.';
         }
         showToast('Booking confirmed — email sent', 'success');
+    } else if (data.ownerNotified && data.notifyChannel === 'sms') {
+        if (successMessage) {
+            successMessage.textContent = 'Booking confirmed! Our team was notified by text message.';
+        }
+        showToast('Booking confirmed — notification sent', 'success');
     } else if (data.ownerNotified) {
         if (successMessage) {
             successMessage.textContent = 'Booking confirmed! Our team was notified via Telegram.';

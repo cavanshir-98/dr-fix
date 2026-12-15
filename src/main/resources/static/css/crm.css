@@ -1,0 +1,134 @@
+/* ===== CRM (admin + technician) ===== */
+.crm-wrap { max-width: 1280px; }
+.crm-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
+.crm-head h1 { margin: 0; }
+.crm-head .sub { margin: .25rem 0 0; }
+.crm-muted { color: var(--text-muted); }
+.crm-dim { color: var(--text-dim); font-size: .82rem; }
+
+.crm-tabs { display: flex; gap: .35rem; border-bottom: 1px solid var(--border); margin-bottom: 1.25rem; overflow-x: auto; }
+.crm-tab {
+    background: none; border: 0; border-bottom: 2px solid transparent; color: var(--text-muted);
+    padding: .7rem 1rem; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.crm-tab:hover { color: var(--text); }
+.crm-tab.active { color: var(--primary-light); border-bottom-color: var(--primary); }
+.crm-tab .count {
+    display: inline-block; min-width: 1.4rem; margin-left: .35rem; padding: 0 .4rem; border-radius: 999px;
+    background: rgba(14,165,233,.18); color: var(--primary-light); font-size: .75rem; text-align: center;
+}
+.crm-panel[hidden] { display: none; }
+
+.crm-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .85rem; margin-bottom: 1.5rem; }
+.crm-stat { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 1rem 1.1rem; }
+.crm-stat .label { color: var(--text-muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
+.crm-stat .value { color: var(--text); font-size: 1.6rem; font-weight: 700; margin-top: .25rem; font-variant-numeric: tabular-nums; }
+.crm-stat .hint { color: var(--text-dim); font-size: .8rem; margin-top: .15rem; }
+.crm-stat.warn .value { color: #fbbf24; }
+.crm-stat.good .value { color: #22c55e; }
+
+.crm-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 1rem 1.1rem; margin-bottom: 1.25rem; }
+.crm-card h2 { font-size: 1.05rem; margin: 0 0 .75rem; color: var(--text); }
+.crm-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+
+.crm-toolbar { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem; }
+.crm-toolbar .spacer { flex: 1; }
+.crm-pill {
+    background: transparent; border: 1px solid var(--border); color: var(--text-muted); border-radius: 999px;
+    padding: .35rem .85rem; font: inherit; font-size: .85rem; cursor: pointer;
+}
+.crm-pill.active, .crm-pill:hover { border-color: var(--primary); color: var(--primary-light); }
+.crm-input, .crm-form input, .crm-form select, .crm-form textarea {
+    background: var(--bg-alt); border: 1px solid var(--border); color: var(--text); border-radius: 10px;
+    padding: .55rem .75rem; font: inherit; font-size: .92rem;
+}
+.crm-input { min-width: 220px; }
+
+.crm-table-wrap { overflow-x: auto; }
+.crm-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.crm-table th, .crm-table td { text-align: left; padding: .65rem .55rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+.crm-table th { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); white-space: nowrap; }
+.crm-table td { color: var(--text); }
+.crm-table td small { color: var(--text-muted); }
+.crm-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.crm-actions { display: flex; gap: .35rem; flex-wrap: wrap; }
+.crm-btn {
+    background: transparent; border: 1px solid var(--border); color: var(--text); border-radius: 8px;
+    padding: .3rem .6rem; font: inherit; font-size: .8rem; cursor: pointer; white-space: nowrap;
+}
+.crm-btn:hover { border-color: var(--primary); color: var(--primary-light); }
+.crm-btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.crm-btn.primary:hover { background: var(--primary-dark); color: #fff; }
+.crm-btn.danger:hover { border-color: #ef4444; color: #f87171; }
+.crm-btn.lg { padding: .6rem 1rem; font-size: .92rem; }
+
+.st { display: inline-block; padding: .15rem .55rem; border-radius: 999px; font-size: .72rem; font-weight: 600; white-space: nowrap; }
+.st-open { background: rgba(251,191,36,.15); color: #fbbf24; }
+.st-awaiting { background: rgba(168,85,247,.15); color: #c084fc; }
+.st-assigned { background: rgba(14,165,233,.15); color: #38bdf8; }
+.st-progress { background: rgba(6,182,212,.18); color: #22d3ee; }
+.st-completed { background: rgba(34,197,94,.15); color: #22c55e; }
+.st-cancelled { background: rgba(148,163,184,.15); color: #94a3b8; }
+.src-badge {
+    display: inline-block; padding: .1rem .5rem; border-radius: 999px; font-size: .72rem; white-space: nowrap;
+    background: rgba(148,163,184,.12); color: var(--text-muted); border: 1px solid var(--border);
+}
+.crm-select { background: var(--bg-alt); border: 1px solid var(--border); color: var(--text); border-radius: 10px; padding: .5rem .7rem; font: inherit; font-size: .88rem; }
+.dot { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; margin-right: .35rem; background: #64748b; }
+.dot.on { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.2); }
+
+.crm-feed { list-style: none; margin: 0; padding: 0; }
+.crm-feed li { display: flex; gap: .75rem; padding: .6rem 0; border-bottom: 1px solid var(--border); font-size: .9rem; color: var(--text); }
+.crm-feed li:last-child { border-bottom: 0; }
+.crm-feed time { color: var(--text-dim); font-size: .8rem; min-width: 7.5rem; }
+
+/* Dialog */
+.crm-dialog { border: 1px solid var(--border); border-radius: 16px; background: var(--bg-card); color: var(--text); padding: 0; width: min(560px, 94vw); }
+.crm-dialog::backdrop { background: rgba(2,6,23,.7); }
+.crm-dialog header { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.2rem; border-bottom: 1px solid var(--border); }
+.crm-dialog header h3 { margin: 0; font-size: 1.05rem; }
+.crm-dialog .body { padding: 1rem 1.2rem; max-height: 70vh; overflow-y: auto; }
+.crm-dialog footer { display: flex; justify-content: flex-end; gap: .5rem; padding: .85rem 1.2rem; border-top: 1px solid var(--border); }
+.crm-form { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.crm-form label { display: grid; gap: .3rem; font-size: .82rem; color: var(--text-muted); }
+.crm-form .full { grid-column: 1 / -1; }
+.crm-form textarea { min-height: 70px; resize: vertical; }
+.crm-error { color: #f87171; font-size: .88rem; margin-top: .5rem; }
+.crm-calc { background: var(--bg-alt); border-radius: 10px; padding: .65rem .8rem; font-size: .88rem; color: var(--text-muted); }
+.crm-calc strong { color: var(--text); }
+
+.crm-suggest { display: grid; gap: .5rem; }
+.crm-suggest button {
+    display: flex; justify-content: space-between; gap: .75rem; align-items: center; text-align: left; width: 100%;
+    background: var(--bg-alt); border: 1px solid var(--border); border-radius: 10px; padding: .65rem .8rem; color: var(--text);
+    font: inherit; cursor: pointer;
+}
+.crm-suggest button:hover { border-color: var(--primary); }
+.crm-suggest .meta { color: var(--text-muted); font-size: .8rem; }
+
+/* Technician app */
+.tech-jobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1rem; }
+.tech-job { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 1rem; display: grid; gap: .55rem; }
+.tech-job .top { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; }
+.tech-job h3 { margin: 0; font-size: 1.05rem; color: var(--text); }
+.tech-job .row { color: var(--text-muted); font-size: .88rem; }
+.tech-job .row a { color: var(--primary-light); }
+.tech-job .desc { color: var(--text); font-size: .9rem; background: var(--bg-alt); border-radius: 8px; padding: .5rem .65rem; }
+.tech-job .money { display: flex; gap: 1rem; font-size: .88rem; color: var(--text-muted); }
+.tech-job .money strong { color: #22c55e; }
+.tech-job .crm-actions { margin-top: .25rem; }
+.tech-distance { font-weight: 700; color: var(--primary-light); white-space: nowrap; }
+.tech-loc { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; font-size: .88rem; color: var(--text-muted); }
+
+.crm-toast {
+    position: fixed; bottom: 1.25rem; left: 50%; transform: translateX(-50%); z-index: 2000;
+    background: var(--bg-card); border: 1px solid var(--border); color: var(--text); padding: .7rem 1.1rem;
+    border-radius: 10px; box-shadow: var(--shadow); font-size: .9rem;
+}
+.crm-toast.error { border-color: #ef4444; color: #fca5a5; }
+
+@media (max-width: 860px) {
+    .crm-grid-2, .crm-form { grid-template-columns: 1fr; }
+    .crm-input { min-width: 0; flex: 1; }
+    .tech-jobs { grid-template-columns: 1fr; }
+}

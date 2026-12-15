@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>DrFix — Technician</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/favicon.svg">
+    <link rel="stylesheet" href="/css/style.css">
+    <link rel="stylesheet" href="/css/crm.css">
+</head>
+<body class="admin-page">
+<header class="navbar scrolled" id="navbar">
+    <div class="container nav-inner">
+        <a href="/technician.html" class="logo"><span class="logo-icon">⚡</span><span class="logo-text">DrFix</span></a>
+        <nav class="compact-nav-links" aria-label="Technician navigation">
+            <a href="/technician.html" class="active">My Jobs</a>
+        </nav>
+        <div class="nav-actions">
+            <a class="btn btn-ghost btn-sm" href="/logout">Logout</a>
+        </div>
+    </div>
+</header>
+
+<main class="admin-wrap crm-wrap">
+    <div class="crm-head">
+        <div>
+            <h1 id="hello">Hi!</h1>
+            <p class="sub" id="areaInfo"></p>
+        </div>
+        <div class="tech-loc">
+            <span id="locStatus"></span>
+            <button class="crm-btn lg" id="locBtn">📍 Share my location</button>
+            <button class="crm-btn lg" onclick="refresh()">↻ Refresh</button>
+        </div>
+    </div>
+
+    <div class="crm-stats" id="stats"></div>
+
+    <nav class="crm-tabs" role="tablist">
+        <button class="crm-tab active" data-tab="available">Jobs near me <span class="count" id="availCount">0</span></button>
+        <button class="crm-tab" data-tab="mine">My jobs <span class="count" id="mineCount">0</span></button>
+        <button class="crm-tab" data-tab="history">Completed</button>
+    </nav>
+
+    <section class="crm-panel" id="panel-available"><div class="tech-jobs" id="availableJobs"></div></section>
+    <section class="crm-panel" id="panel-mine" hidden><div class="tech-jobs" id="myJobs"></div></section>
+    <section class="crm-panel" id="panel-history" hidden><div class="crm-table-wrap" id="historyTable"></div></section>
+</main>
+
+<script src="/js/crm-common.js"></script>
+<script>
+const { esc, money, dateTime, schedule, ago, statusBadge, directionsLink, toast, dialog, sourceBadge } = CRM;
+const api = (url, opts) => CRM.api(url, opts, '/technician/login.html');
+let data = null;
+
+document.querySelectorAll('.crm-tab').forEach(tab => tab.addEventListener('click', () => showTab(tab.dataset.tab)));
+function showTab(name) {
+    document.querySelectorAll('.crm-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+    document.querySelectorAll('.crm-panel').forEach(p => p.hidden = p.id !== 'panel-' + name);
+}
+
+async function refresh() {
+    try {
+        data = await api('/api/tech/dashboard');
+        render();
+    } catch (e) {
+        toast('Failed to load: ' + e.message, true);
+    }
+}
+
+function render() {
+    const me = data.me, s = me.stats;
+    document.getElementById('hello').textContent = 'Hi, ' + me.fullName.split(' ')[0] + '!';
+    document.getElementById('areaInfo').textContent =
+        `Area: ZIP ${me.baseZipCode} + ${me.serviceRadiusMiles} mi` +
+        (me.serviceZipCodes ? ` · also ${me.serviceZipCodes.split(',').join(', ')}` : '') +
+        ` · your share ${Number(me.commissionPercent)}%` + (me.active ? '' : ' · ⚠ account inactive');
+    document.getElementById('locStatus').textContent = {
+        live: '🟢 Using your live location',
+        'base-zip': 'Using base ZIP ' + me.baseZipCode,
+        none: '⚠ Location unknown — only exact ZIP matches'
+    }[data.locationSource] || '';
+
+    const card = (label, value, hint, cls = '') =>
+        `<div class="crm-stat ${cls}"><div class="label">${label}</div><div class="value">${value}</div>${hint ? `<div class="hint">${hint}</div>` : ''}</div>`;
+    document.getElementById('stats').innerHTML = [
+        card('Earned this month', money(s.earnedThisMonth), null, 'good'),
+        card('Earned total', money(s.totalEarned), s.completedJobs + ' jobs completed'),
+        card('Active jobs', s.activeJobs, s.awaitingAcceptance ? s.awaitingAcceptance + ' waiting for your answer' : null, s.awaitingAcceptance ? 'warn' : ''),
+        card('Jobs near me', data.availableJobs.length, 'open, nobody took yet'),
+    ].join('');
+
+    const active = data.myJobs.filter(j => j.status === 'ASSIGNED' || j.status === 'IN_PROGRESS');
+    const done = data.myJobs.filter(j => j.status === 'COMPLETED' || j.status === 'CANCELLED');
+
+    document.getElementById('availCount').textContent = data.availableJobs.length;
+    document.getElementById('mineCount').textContent = active.length;
+
+    document.getElementById('availableJobs').innerHTML = data.availableJobs.length
+        ? data.availableJobs.map(j => jobCard(j, true)).join('')
+        : '<p class="account-empty" style="grid-column:1/-1">No open jobs in your area right now. We refresh every 30 seconds.</p>';
+
+    document.getElementById('myJobs').innerHTML = active.length
+        ? active.map(j => jobCard(j, false)).join('')
+        : '<p class="account-empty" style="grid-column:1/-1">No active jobs. Check “Jobs near me”.</p>';
+
+    document.getElementById('historyTable').innerHTML = done.length ? `
+        <table class="crm-table">
+            <thead><tr><th>Job</th><th>Service</th><th>Location</th><th>Completed</th><th>Status</th><th class="num">Charged</th><th class="num">Parts</th><th class="num">You earned</th></tr></thead>
+            <tbody>${done.map(j => `
+                <tr>
+                    <td><strong>${esc(j.confirmationCode)}</strong><br><small>${esc(j.fullName)}</small></td>
+                    <td>${esc(j.applianceType)}</td>
+                    <td>${esc(j.city)}, ${esc(j.state)} ${esc(j.zipCode)}</td>
+                    <td>${dateTime(j.completedAt)}</td>
+                    <td>${statusBadge(j)}</td>
+                    <td class="num">${money(j.jobAmount)}</td>
+                    <td class="num">${money(j.partsCost)}</td>
+                    <td class="num"><strong>${money(j.technicianEarning)}</strong></td>
+                </tr>`).join('')}
+            </tbody>
+        </table>` : '<p class="account-empty">No completed jobs yet.</p>';
+
+    // Jump to "My jobs" if the manager assigned something that needs an answer.
+    if (active.some(j => j.awaitingAcceptance) && !render.jumped) { render.jumped = true; showTab('mine'); }
+}
+
+function jobCard(j, isPool) {
+    const where = [j.city, j.state].filter(x => x && x !== '-').join(', ') + ' ' + (j.zipCode || '');
+    let actions = '';
+    if (isPool) {
+        actions = `<button class="crm-btn lg primary" onclick="act('claim', ${j.id}, 'Job is yours!')">Take this job</button>`;
+    } else if (j.status === 'ASSIGNED' && j.awaitingAcceptance) {
+        actions = `<button class="crm-btn lg primary" onclick="act('accept', ${j.id}, 'Accepted')">Accept</button>
+                   <button class="crm-btn lg danger" onclick="decline(${j.id}, 'Decline this job?')">Decline</button>`;
+    } else if (j.status === 'ASSIGNED') {
+        actions = `<button class="crm-btn lg primary" onclick="act('start', ${j.id}, 'Job started')">Start job</button>
+                   <button class="crm-btn lg danger" onclick="decline(${j.id}, 'Give this job back to the pool?')">Give back</button>`;
+    } else if (j.status === 'IN_PROGRESS') {
+        actions = `<button class="crm-btn lg primary" onclick="openComplete(${j.id})">Complete & enter amount</button>`;
+    }
+
+    return `
+        <article class="tech-job">
+            <div class="top">
+                <div>
+                    <h3>${esc(j.applianceType)}</h3>
+                    <div class="crm-dim">${esc(j.confirmationCode)} · posted ${ago(j.createdAt)}</div>
+                    <div style="margin-top:.3rem">${sourceBadge(j.source)}</div>
+                </div>
+                <div style="text-align:right">
+                    ${j.distanceMiles != null ? `<div class="tech-distance">${j.distanceMiles} mi</div>` : ''}
+                    ${isPool ? '' : statusBadge(j)}
+                </div>
+            </div>
+            <div class="row">📅 ${schedule(j.preferredDate, j.preferredTime)}</div>
+            <div class="row">📍 ${isPool ? esc(where) : `<a href="${directionsLink(j)}" target="_blank" rel="noopener">${esc(j.address)}, ${esc(where)}</a>`}</div>
+            ${isPool ? `<div class="row">👤 ${esc(j.fullName || 'Customer')} <span class="crm-dim">(contact shown after you take the job)</span></div>`
+                     : `<div class="row">👤 ${esc(j.fullName)} · <a href="tel:${esc(j.phone)}">${esc(j.phone)}</a></div>`}
+            ${j.description && j.description !== '-' ? `<div class="desc">${esc(j.description)}</div>` : ''}
+            <div class="crm-actions">${actions}</div>
+        </article>`;
+}
+
+async function act(action, id, okMsg) {
+    try {
+        await api(`/api/tech/jobs/${id}/${action}`, { method: 'POST' });
+        toast(okMsg);
+        if (action === 'claim') showTab('mine');
+    } catch (e) {
+        toast(e.message, true);
+    }
+    refresh();
+}
+
+async function decline(id, question) {
+    const note = prompt(question + '\nOptional reason:');
+    if (note === null) return;
+    try {
+        await api(`/api/tech/jobs/${id}/decline`, { method: 'POST', body: { note } });
+        toast('Job returned');
+    } catch (e) { toast(e.message, true); }
+    refresh();
+}
+
+async function openComplete(id) {
+    const job = data.myJobs.find(j => j.id === id);
+    const pct = Number(data.me.commissionPercent);
+    const pending = dialog({
+        title: `Complete ${job.confirmationCode}`,
+        submitLabel: 'Mark completed',
+        body: `
+            <div class="crm-form">
+                <label>Total charged to customer ($)<input name="jobAmount" type="number" min="0" step="0.01" required></label>
+                <label>Parts cost ($)<input name="partsCost" type="number" min="0" step="0.01" value="0"></label>
+                <label class="full">Work notes<textarea name="note" placeholder="What was fixed, parts used…"></textarea></label>
+            </div>
+            <p class="crm-calc" id="calc" style="margin-top:.75rem"></p>`,
+        onSubmit: (f) => api(`/api/tech/jobs/${id}/complete`, { method: 'POST', body: {
+            jobAmount: f.jobAmount.value, partsCost: f.partsCost.value || 0, note: f.note.value } })
+    });
+    // Live preview of the technician's share (dialog is already open at this point).
+    const form = document.querySelector('dialog[open] form');
+    const updateCalc = () => {
+        const base = Math.max(0, (Number(form.jobAmount.value) || 0) - (Number(form.partsCost.value) || 0));
+        document.getElementById('calc').innerHTML =
+            `Your share (${pct}% of amount − parts): <strong>${money(base * pct / 100)}</strong>`;
+    };
+    form.addEventListener('input', updateCalc);
+    updateCalc();
+    const saved = await pending;
+    if (saved) { toast('Job completed — nice work!'); refresh(); }
+}
+
+// ---------- Live location (so jobs are matched by distance and the manager can see you) ----------
+const LOC_KEY = 'drfix.shareLocation';
+let watchId = null, lastSent = 0;
+
+function startSharing() {
+    if (!navigator.geolocation) return toast('This device does not support location', true);
+    watchId = navigator.geolocation.watchPosition(async (pos) => {
+        if (Date.now() - lastSent < 60000) return;   // at most once a minute
+        lastSent = Date.now();
+        try {
+            await api('/api/tech/location', { method: 'POST',
+                body: { latitude: pos.coords.latitude, longitude: pos.coords.longitude } });
+            if (data && data.locationSource !== 'live') refresh();
+        } catch (e) { /* ignore */ }
+    }, (err) => {
+        toast('Location error: ' + err.message, true);
+        stopSharing();
+    }, { enableHighAccuracy: false, maximumAge: 60000, timeout: 20000 });
+    localStorage.setItem(LOC_KEY, '1');
+    document.getElementById('locBtn').textContent = '⏹ Stop sharing location';
+}
+
+function stopSharing() {
+    if (watchId != null) navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+    localStorage.removeItem(LOC_KEY);
+    document.getElementById('locBtn').textContent = '📍 Share my location';
+}
+
+document.getElementById('locBtn').addEventListener('click', () => watchId == null ? startSharing() : stopSharing());
+if (localStorage.getItem(LOC_KEY)) startSharing();
+
+refresh();
+setInterval(() => { if (!document.querySelector('dialog[open]')) refresh(); }, 30000);
+</script>
+</body>
+</html>

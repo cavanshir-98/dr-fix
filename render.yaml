@@ -36,5 +36,21 @@ services:
         sync: false
       - key: TWILIO_FROM_NUMBER
         sync: false
+      - key: BOOKING_NOTIFICATION_SMS_TO
+        sync: false
+      - key: LEADS_API_KEY
+        sync: false
+      - key: GOOGLE_ADS_DEVELOPER_TOKEN
+        sync: false
+      - key: GOOGLE_ADS_CLIENT_ID
+        sync: false
+      - key: GOOGLE_ADS_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_ADS_REFRESH_TOKEN
+        sync: false
+      - key: GOOGLE_ADS_LOGIN_CUSTOMER_ID
+        sync: false
+      - key: GOOGLE_LSA_ACCOUNTS
+        sync: false
       - key: APP_PUBLIC_URL
         value: https://dr-fix.onrender.com
